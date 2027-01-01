@@ -198,7 +198,7 @@ jobs:
       - name: Install build tools
         run: |
           # Intel lean: reuse preinstalled LLVM 20 rather than source-building latest llvm.
-          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install dtc mtools bison unifdef blacktop/tap/ipsw glslang
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install dtc mtools bison unifdef blacktop/tap/ipsw glslang lld@20
           LLVM_PREFIX="$(brew --prefix llvm@20)"
           BISON_PREFIX="$(brew --prefix bison)"
           if [ ! -x "$LLVM_PREFIX/bin/clang" ]; then echo "::error::preinstalled llvm@20 clang not found"; exit 1; fi
@@ -219,12 +219,14 @@ jobs:
           for candidate in "$LLVM_PREFIX/bin/lld-link" /usr/local/opt/lld@20/bin/lld-link /usr/local/opt/lld/bin/lld-link /usr/local/bin/lld-link "$(command -v lld-link || true)"; do
             if [ -n "$candidate" ] && [ -x "$candidate" ]; then LLD_LINK="$candidate"; break; fi
           done
-          if [ -n "$LLD_LINK" ]; then
-            ln -sf "$LLD_LINK" "$TOOLCHAIN_DIR/lld-link"
-            echo "Using lld-link: $LLD_LINK"
-          else
-            echo "::warning::No lld-link found in preinstalled LLVM; continuing to let build reveal whether it is needed"
+          if [ -z "$LLD_LINK" ]; then
+            echo "::error::lld-link not found after installing lld@20"
+            ls -la /usr/local/opt/lld@20/bin /usr/local/Cellar/lld@20 2>&1 || true
+            exit 1
           fi
+          ln -sf "$LLD_LINK" "$TOOLCHAIN_DIR/lld-link"
+          echo "Using lld-link: $LLD_LINK"
+          "$TOOLCHAIN_DIR/lld-link" --version | head -n 2
           "$TOOLCHAIN_DIR/clang" --version | head -n 2
           "$TOOLCHAIN_DIR/llvm-objcopy" --version | head -n 1
           "$LLVM_PREFIX/bin/llvm-lib" --version | head -n 2
